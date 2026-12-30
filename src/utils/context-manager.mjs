@@ -29,25 +29,42 @@ export function groupConversationTurns(messages) {
   return messagesByTurns;
 }
 
-export async function buildContext({ modelId, messages, tools, maxInputTokens = 3072 }) {
+export async function buildContext({
+  modelId,
+  messages,
+  tools,
+  maxInputTokens = 3072,
+  summarizedTurnCount = 0
+}) {
   if (!Number.isSafeInteger(maxInputTokens) || maxInputTokens <= 0) {
     throw new RangeError('maxInputTokens must be a positive integer');
   }
 
   const { systemMessages, turns } = groupConversationTurns(messages);
+  if (
+    !Number.isSafeInteger(summarizedTurnCount) ||
+    summarizedTurnCount < 0 ||
+    summarizedTurnCount > Math.max(0, turns.length - 1)
+  ) {
+    throw new RangeError('Invalid summarizedTurnCount');
+  }
 
-  let start = 0;
+  let start = summarizedTurnCount;
 
   while (true) {
-    const context = [...systemMessages, ...turns.slice(start).flat()];
+    const selectedTurns = turns.slice(start);
+
+    const context = [...systemMessages, ...selectedTurns.flat()];
 
     const inputTokens = await countChatTokens(modelId, context, tools);
 
     if (inputTokens <= maxInputTokens) {
       return {
-        messages: context,
+        systemMessages,
+        selectedTurns,
         inputTokens,
-        droppedTurns: start
+        droppedTurns: start,
+        pendingTurns: turns.slice(summarizedTurnCount, start)
       };
     }
 

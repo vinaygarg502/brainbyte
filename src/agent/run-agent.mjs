@@ -78,7 +78,14 @@ function isValidAssistantMessage(message) {
   return true;
 }
 
-export async function runAgent({ model, messages, llmClient, contextBuilder }) {
+function createMessageHandler(conversationMessages, onMessage) {
+  return async function (message) {
+    await onMessage?.(message);
+    conversationMessages.push(message);
+  };
+}
+
+export async function runAgent({ model, messages, llmClient, contextBuilder, onMessage }) {
   if (typeof llmClient !== 'function') {
     throw new TypeError('A valid LLM client function is required.');
   }
@@ -91,6 +98,8 @@ export async function runAgent({ model, messages, llmClient, contextBuilder }) {
     throw new TypeError('A non-empty messages array is required.');
   }
   const conversationMessages = [...messages];
+
+  const addMessage = createMessageHandler(conversationMessages, onMessage);
   const agentState = {
     toolCalls: 0,
     llmCalls: 0,
@@ -171,7 +180,7 @@ export async function runAgent({ model, messages, llmClient, contextBuilder }) {
 
     console.dir(assistantMessage, { depth: null });
 
-    conversationMessages.push(assistantMessage);
+    await addMessage(assistantMessage);
 
     const toolCalls = assistantMessage.tool_calls ?? [];
 
@@ -189,7 +198,7 @@ export async function runAgent({ model, messages, llmClient, contextBuilder }) {
 
       if (executedFingerprints.has(currentFingerprint)) {
         console.log('Duplicate tool call rejected:', currentFingerprint);
-        conversationMessages.push({
+        await addMessage({
           role: 'tool',
           tool_name: toolCallFunction.name,
           content: JSON.stringify({
@@ -206,7 +215,7 @@ export async function runAgent({ model, messages, llmClient, contextBuilder }) {
       }
       if (agentState.toolCalls >= MAX_TOOL_CALLS) {
         agentState.pendingToolCalls.push(toolCall);
-        conversationMessages.push({
+        await addMessage({
           role: 'tool',
           tool_name: toolCallFunction.name,
           content: JSON.stringify({
@@ -249,7 +258,7 @@ export async function runAgent({ model, messages, llmClient, contextBuilder }) {
       });
 
       // Maintain LLM conversation context
-      conversationMessages.push({
+      await addMessage({
         role: 'tool',
         tool_name: toolCallFunction.name,
         content: JSON.stringify({
