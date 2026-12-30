@@ -11,8 +11,17 @@ const RETRYABLE_NETWORK_CODES = new Set([
 
 const CONTEXT_WINDOW = 4096;
 const MAX_OUTPUT_TOKENS = 1024;
+const SUMMARY_RESERVED_TOKENS = 512;
 
-export async function callLLM(model, messages, tools, timeoutMs = 60_000) {
+const MODEL_CONTEXT_WINDOW = CONTEXT_WINDOW + SUMMARY_RESERVED_TOKENS;
+
+export async function callLLM(
+  model,
+  messages,
+  tools,
+  timeoutMs = 60_000,
+  { maxOutputTokens = MAX_OUTPUT_TOKENS } = {}
+) {
   try {
     const response = await fetch('http://localhost:11434/api/chat', {
       method: 'POST',
@@ -26,8 +35,8 @@ export async function callLLM(model, messages, tools, timeoutMs = 60_000) {
         messages,
         tools,
         options: {
-          num_ctx: CONTEXT_WINDOW,
-          num_predict: MAX_OUTPUT_TOKENS
+          num_ctx: MODEL_CONTEXT_WINDOW,
+          num_predict: maxOutputTokens
         }
       })
     });
